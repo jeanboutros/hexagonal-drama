@@ -1,0 +1,26 @@
+[project]
+name = "scd-type-2"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+authors = [
+    { name = "Jean Boutros", email = "jean.boutros@bauermediaoutdoor.com" }
+]
+requires-python = ">=3.14"
+dependencies = [
+    "deltalake>=1.4.1",
+    "polars>=1.37.1",
+    "pyarrow>=23.0.0",
+]
+
+[project.scripts]
+scd-type-2 = "scd_type_2:main"
+
+[build-system]
+requires = ["uv_build>=0.9.26,<0.10.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "pyarrow-stubs>=20.0.0.20251215",
+]
