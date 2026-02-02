@@ -1,4 +1,4 @@
-# SCD Type 2
+# Hexagonal Drama 
 
 > [!WARNING]
 > **This project is in early draft stage.** It's a weekend discovery/learning project and is not intended for production use.
