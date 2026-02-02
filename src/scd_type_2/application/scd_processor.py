@@ -16,6 +16,7 @@ from scd_type_2.core.path import get_versioned_data_dir
 
 
 def create_arrow_columns_from_generic(
+    context: ProjectContext,
     scd_columns: SCDColumns,
     row_count: int,
 ) -> list[tuple[pa.Field[Any], pa.Array[Any]]]:
@@ -27,7 +28,7 @@ def create_arrow_columns_from_generic(
     Returns:
         List of PyArrow Field instances.
     """
-    logger = logging.getLogger(__name__)
+    logger = context.main_logger.getChild("create_arrow_columns_from_generic")
 
     scd_cols: list[tuple[pa.Field[Any], pa.Array[Any]]] = []
 
@@ -54,7 +55,7 @@ def create_arrow_columns_from_generic(
 
         arrow_default_value = pa.nulls(row_count, type=field_type)
 
-        if scd_columns_field.default_value:
+        if scd_columns_field.default_value is not None:
             logger.debug(
                 "Using default value %s for field %s of type %s",
                 scd_columns_field.default_value,
@@ -62,8 +63,8 @@ def create_arrow_columns_from_generic(
                 type(scd_columns_field.default_value),
             )
             arrow_default_value = pa.array(
-                [datetime.now(timezone.utc)] * row_count,
-                type=pa.timestamp("s", tz="UTC"),
+                [scd_columns_field.default_value] * row_count,
+                type=field_type,
             )
 
         scd_cols.append((field, arrow_default_value))
@@ -101,8 +102,9 @@ class VersioningProcessor:
         )
 
         marker = self._repository.read_marker()
+        snapshot_timestamp = marker.first_snapshot_file_name.timestamp
         first_snapshot_path = (
-            self._repository.directory / marker.first_snapshot_file_name
+            self._repository.directory / marker.first_snapshot_file_name.file_name
         )
 
         snapshot_df = self._reader.read(first_snapshot_path)
@@ -110,7 +112,10 @@ class VersioningProcessor:
         self._logger.info("Read first snapshot with %d rows", snapshot_len)
 
         scd_columns = create_arrow_columns_from_generic(
-            self._target_table_config.scd_columns,
+            self._context,
+            self._target_table_config.scd_columns.with_default_start_from(
+                snapshot_timestamp
+            ),
             snapshot_len,
         )
 
@@ -132,6 +137,7 @@ class VersioningProcessor:
             self._logger.warning(
                 "Versioned data directory %s already exists. Overwriting.", table_uri
             )
+        self._writer.write(snapshot_df, table_uri, mode="overwrite")
 
     def process_snapshots(self) -> None:
         marker = self._repository.read_marker()

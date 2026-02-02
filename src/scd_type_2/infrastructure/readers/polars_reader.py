@@ -1,6 +1,7 @@
 from scd_type_2.core.abc.processing import DataReader, DatasetSourceType
 import polars as pl
 import pyarrow as pa
+from pyarrow.dataset import dataset
 
 
 class PolarsCSVReader(DataReader):

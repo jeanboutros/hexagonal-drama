@@ -16,6 +16,7 @@ from scd_type_2.core.abc import (
     SnapshotMarker,
     SnapshotRepository,
 )
+from scd_type_2.core.abc.abc import SnapshotFileName
 from scd_type_2.core.exceptions import (
     InvalidSnapshotFilenameError,
     NoSnapshotsFoundError,
@@ -200,7 +201,21 @@ class FileSystemSnapshotRepository(SnapshotRepository):
             )
 
         return SnapshotMarker(
-            first_snapshot_file_name=first_filename,
-            current_snapshot_file_name=current_filename,
-            last_snapshot_file_name=last_filename,
+            first_snapshot_file_name=SnapshotFileName(
+                file_name=first_filename,
+                separator=self.separator,
+                file_path=self.directory,
+            ),
+            current_snapshot_file_name=SnapshotFileName(
+                file_name=current_filename,
+                separator=self.separator,
+                file_path=self.directory,
+            )
+            if current_filename
+            else None,
+            last_snapshot_file_name=SnapshotFileName(
+                file_name=last_filename,
+                separator=self.separator,
+                file_path=self.directory,
+            ),
         )

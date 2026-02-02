@@ -6,14 +6,15 @@ It contains no external dependencies beyond the standard library.
 
 from abc import ABC, abstractmethod
 from collections.abc import Iterator
-from dataclasses import dataclass, field, fields
+from dataclasses import dataclass, field, fields, replace
 from datetime import datetime
 from json import load
 import logging
-from os import name
+from os import name, sep
 from re import S
 import time
-from typing import NamedTuple
+from tkinter import NO
+from typing import NamedTuple, Self
 from pathlib import Path
 from datetime import datetime, timezone
 
@@ -36,6 +37,62 @@ class SnapshotEntry(NamedTuple):
 
     timestamp: datetime
     filename: str
+
+
+class SnapshotFileName(NamedTuple):
+    """Components of a snapshot filename.
+
+    Attributes:
+        timestamp: The timestamp part of the filename.
+        table_name: The table name part of the filename.
+
+    Example:
+        >>> fname = SnapshotFileName(
+        ...     timestamp="20260115T080000",
+        ...     table_name="agent_tasks",
+        ... )
+        >>> fname.table_name
+        'agent_tasks'
+    """
+
+    file_name: str
+    separator: str = "__"
+    file_path: Path | None = None
+
+    @property
+    def timestamp(self) -> datetime:
+        """Get the timestamp part of the filename.
+
+        Returns:
+            The timestamp string extracted from the filename.
+
+        Example:
+            >>> fname = SnapshotFileName("20260115T080000__agent_tasks.csv")
+            >>> fname.timestamp
+            datetime.datetime(2026, 1, 15, 8, 0, tzinfo=datetime.timezone.utc)
+        """
+        dt = self.file_name.split("__")[0]
+        return datetime.strptime(dt, "%Y%m%dT%H%M%S").replace(tzinfo=timezone.utc)
+
+    @property
+    def table_name(self) -> str:
+        """Get the table name part of the filename.
+
+        Returns:
+            The table name string extracted from the filename.
+
+        Example:
+            >>> fname = SnapshotFileName("20260115T080000__agent_tasks.csv")
+            >>> fname.table_name
+            'agent_tasks'
+        """
+        return self.file_name.split("__")[1].split(".")[0]
+
+    def __str__(self) -> str:
+        return self.file_name
+
+    def __repr__(self) -> str:
+        return self.file_name
 
 
 class SnapshotMarker(NamedTuple):
@@ -61,9 +118,9 @@ class SnapshotMarker(NamedTuple):
         False
     """
 
-    first_snapshot_file_name: str
-    current_snapshot_file_name: str | None
-    last_snapshot_file_name: str
+    first_snapshot_file_name: SnapshotFileName
+    current_snapshot_file_name: SnapshotFileName | None
+    last_snapshot_file_name: SnapshotFileName
 
     @property
     def is_first_ingestion(self) -> bool:
@@ -170,6 +227,23 @@ class GenericColumn[T]:
     default_value: T | None = None
     extra_params: dict[str, object] | None = None
 
+    def with_default(self, default_value: T) -> Self:
+        """Create a GenericColumn with a specified default value.
+
+        Args:
+            default_value: The default value to set for the column.
+
+        Returns:
+            A new GenericColumn instance with the specified default value.
+
+        Example:
+            >>> col = GenericColumn(name="is_active", python_type=bool)
+            >>> col_with_default = col.with_default(True)
+            >>> col_with_default.default_value
+            True
+        """
+        return replace(self, default_value=default_value)
+
     def to_type_tuple(self) -> tuple[str, type[T]]:
         """Get the column name and type as a tuple.
 
@@ -177,7 +251,7 @@ class GenericColumn[T]:
             A tuple of (column name, column type).
 
         Example:
-            >>> col = GenericColumns(name="id", python_type=int)
+            >>> col = GenericColumn(name="id", python_type=int)
             >>> col.to_type_tuple()
             ('id', int)
         """
@@ -253,6 +327,29 @@ class SCDColumns:
         return {
             c.name: c.python_type for c in (getattr(self, f.name) for f in fields(self))
         }
+
+    def with_default_start_from(self, default_date: datetime) -> Self:
+        """Create SCDColumns with a custom default for the start_date column.
+
+        Args:
+            default_date: The default datetime value for the start_date column.
+
+        Returns:
+            An SCDColumns instance with the specified default for start_date.
+
+        Example:
+            >>> from datetime import datetime
+            >>> scd_cols = SCDColumns.with_default_start_from(datetime(9999, 12, 31))
+            >>> scd_cols.start_date.default_value
+            datetime.datetime(9999, 12, 31, 0, 0)
+        """
+        return self.__class__(
+            start_date=self.start_date.with_default(default_date),
+            is_current=replace(self.is_current),
+            is_deleted=replace(self.is_deleted),
+            loaded_at=replace(self.loaded_at),
+            end_date=replace(self.end_date),
+        )
 
 
 class TargetTable(NamedTuple):
